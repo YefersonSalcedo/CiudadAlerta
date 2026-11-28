@@ -9,6 +9,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -27,6 +28,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
@@ -145,6 +147,7 @@ fun MapScreen(
     val incidenciasList by viewModel.incidenciasFiltradas.collectAsState()
     val incidenciasEnZonaList by viewModel.incidenciasEnZona.collectAsState()
     val confirmadasIds by viewModel.incidenciasConfirmadas.collectAsState()
+    val mostrarResueltas by viewModel.mostrarResueltas.collectAsState()
 
     MapScreenContent(
         cameraPositionState = cameraPositionState,
@@ -153,6 +156,8 @@ fun MapScreen(
         incidenciasList = incidenciasList,
         totalIncidenciasCount = incidenciasEnZonaList.size,
         confirmadasIds = confirmadasIds,
+        mostrarResueltas = mostrarResueltas,
+        onToggleMostrarResueltas = { viewModel.toggleMostrarResueltas() },
         mensajeUi = viewModel.mensajeUi,
         tienePermiso = tienePermiso,
         userLocation = userLocation,
@@ -261,6 +266,34 @@ private fun EtiquetaNav(texto: String) {
     )
 }
 
+data class SugerenciaUbicacion(
+    val nombre: String,
+    val latLng: LatLng,
+    val esCiudad: Boolean = true
+)
+
+private val CIUDADES_COLOMBIA = listOf(
+    SugerenciaUbicacion("Bogotá", LatLng(4.6682, -74.0538)),
+    SugerenciaUbicacion("Medellín", LatLng(6.2442, -75.5812)),
+    SugerenciaUbicacion("Cali", LatLng(3.4516, -76.5320)),
+    SugerenciaUbicacion("Barranquilla", LatLng(10.9685, -74.7813)),
+    SugerenciaUbicacion("Bucaramanga", LatLng(7.1254, -73.1198)),
+    SugerenciaUbicacion("Cartagena", LatLng(10.3997, -75.5144)),
+    SugerenciaUbicacion("Pereira", LatLng(4.8133, -75.6961)),
+    SugerenciaUbicacion("Manizales", LatLng(5.0689, -75.5174)),
+    SugerenciaUbicacion("Cúcuta", LatLng(7.8939, -72.5078)),
+    SugerenciaUbicacion("Santa Marta", LatLng(11.2408, -74.1990)),
+    SugerenciaUbicacion("Ibagué", LatLng(4.4389, -75.2322)),
+    SugerenciaUbicacion("Pasto", LatLng(1.2136, -77.2811)),
+    SugerenciaUbicacion("Villavicencio", LatLng(4.1420, -73.6266)),
+    SugerenciaUbicacion("Armenia", LatLng(4.5339, -75.6811)),
+    SugerenciaUbicacion("Popayán", LatLng(2.4448, -76.6147)),
+    SugerenciaUbicacion("Tunja", LatLng(5.5353, -73.3678)),
+    SugerenciaUbicacion("Neiva", LatLng(2.9273, -75.2819)),
+    SugerenciaUbicacion("Montería", LatLng(8.7480, -75.8814)),
+    SugerenciaUbicacion("Valledupar", LatLng(10.4631, -73.2532))
+)
+
 @OptIn(MapsComposeExperimentalApi::class)
 @Composable
 fun MapScreenContent(
@@ -270,6 +303,8 @@ fun MapScreenContent(
     incidenciasList: List<Incidencia>,
     totalIncidenciasCount: Int = incidenciasList.size,
     confirmadasIds: Set<String> = emptySet(),
+    mostrarResueltas: Boolean = false,
+    onToggleMostrarResueltas: () -> Unit = {},
     mensajeUi: SharedFlow<String>? = null,
     tienePermiso: Boolean,
     userLocation: LatLng? = null,
@@ -289,11 +324,56 @@ fun MapScreenContent(
     var tipoMapa by rememberSaveable { mutableStateOf(MapType.NORMAL) }
     var temaMapa by rememberSaveable { mutableStateOf(ComposeMapColorScheme.LIGHT) }
     var busquedaTexto by rememberSaveable { mutableStateOf("") }
+    var sugerencias by remember { mutableStateOf<List<SugerenciaUbicacion>>(emptyList()) }
+    var isSearchFocused by remember { mutableStateOf(false) }
+    var ignorarSugerenciaUnaVez by remember { mutableStateOf(false) }
 
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
     val focusManager = LocalFocusManager.current
     val context = LocalContext.current
+
+    LaunchedEffect(busquedaTexto, isSearchFocused) {
+        if (!isSearchFocused || ignorarSugerenciaUnaVez) {
+            ignorarSugerenciaUnaVez = false
+            sugerencias = emptyList()
+            return@LaunchedEffect
+        }
+        val query = busquedaTexto.trim()
+        if (query.length < 2) {
+            sugerencias = emptyList()
+        } else {
+            kotlinx.coroutines.delay(300)
+            val coincidenciaCiudades = CIUDADES_COLOMBIA.filter {
+                it.nombre.contains(query, ignoreCase = true)
+            }
+            if (query.length >= 3) {
+                val geocoderResult = withContext(Dispatchers.IO) {
+                    try {
+                        val geocoder = Geocoder(context)
+                        @Suppress("DEPRECATION")
+                        val lista = geocoder.getFromLocationName(query, 4)
+                        lista?.mapNotNull { address ->
+                            val nombre = address.getAddressLine(0) ?: address.locality ?: address.featureName
+                            if (nombre != null) {
+                                SugerenciaUbicacion(
+                                    nombre = nombre,
+                                    latLng = LatLng(address.latitude, address.longitude),
+                                    esCiudad = address.locality != null
+                                )
+                            } else null
+                        } ?: emptyList()
+                    } catch (_: Exception) {
+                        emptyList()
+                    }
+                }
+                val combinadas = (coincidenciaCiudades + geocoderResult).distinctBy { it.nombre }
+                sugerencias = combinadas.take(5)
+            } else {
+                sugerencias = coincidenciaCiudades.take(5)
+            }
+        }
+    }
 
     LaunchedEffect(mensajeUi) {
         mensajeUi?.collect { msg ->
@@ -594,13 +674,18 @@ fun MapScreenContent(
                                         }
                                     }
                                 ),
-                                modifier = Modifier.fillMaxWidth()
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .onFocusChanged { isSearchFocused = it.isFocused }
                             )
                         }
 
                         if (busquedaTexto.isNotEmpty()) {
                             IconButton(
-                                onClick = { busquedaTexto = "" },
+                                onClick = {
+                                    busquedaTexto = ""
+                                    sugerencias = emptyList()
+                                },
                                 modifier = Modifier.size(32.dp)
                             ) {
                                 Icon(
@@ -643,6 +728,56 @@ fun MapScreenContent(
                     }
                 }
 
+                if (isSearchFocused && sugerencias.isNotEmpty()) {
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = Color.White,
+                        shadowElevation = 8.dp,
+                        modifier = Modifier
+                            .padding(horizontal = 16.dp, vertical = 4.dp)
+                            .fillMaxWidth()
+                    ) {
+                        Column(modifier = Modifier.padding(vertical = 4.dp)) {
+                            sugerencias.forEach { sug ->
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable {
+                                            ignorarSugerenciaUnaVez = true
+                                            busquedaTexto = sug.nombre
+                                            sugerencias = emptyList()
+                                            focusManager.clearFocus()
+                                            scope.launch {
+                                                cameraPositionState.animate(
+                                                    CameraUpdateFactory.newLatLngZoom(sug.latLng, 15f)
+                                                )
+                                                onZonaBuscada(sug.latLng)
+                                            }
+                                        }
+                                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(
+                                        imageVector = if (sug.esCiudad) Icons.Default.LocationCity else Icons.Default.LocationOn,
+                                        contentDescription = null,
+                                        tint = PrimaryDark,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(12.dp))
+                                    Text(
+                                        text = sug.nombre,
+                                        fontSize = 14.sp,
+                                        color = Color(0xFF263238),
+                                        fontWeight = FontWeight.Medium,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
                 Spacer(modifier = Modifier.height(8.dp))
 
                 LazyRow(
@@ -658,6 +793,19 @@ fun MapScreenContent(
                                 containerColor = Color.White,
                                 labelColor = Color(0xFF263238),
                                 selectedContainerColor = PrimaryDark,
+                                selectedLabelColor = Color.White
+                            )
+                        )
+                    }
+                    item {
+                        FilterChip(
+                            selected = mostrarResueltas,
+                            onClick = onToggleMostrarResueltas,
+                            label = { Text(if (mostrarResueltas) "Resueltas" else "Ver resueltas") },
+                            colors = FilterChipDefaults.filterChipColors(
+                                containerColor = Color.White,
+                                labelColor = Color(0xFF263238),
+                                selectedContainerColor = Color(0xFF1565C0),
                                 selectedLabelColor = Color.White
                             )
                         )
@@ -735,10 +883,16 @@ fun MapScreenContent(
                         ) {
                             IconButton(
                                 onClick = {
-                                    scope.launch {
-                                        cameraPositionState.animate(
-                                            CameraUpdateFactory.newLatLngZoom(userLocation, 16f)
-                                        )
+                                    busquedaTexto = ""
+                                    sugerencias = emptyList()
+                                    focusManager.clearFocus()
+                                    userLocation?.let { loc ->
+                                        onZonaBuscada(loc)
+                                        scope.launch {
+                                            cameraPositionState.animate(
+                                                CameraUpdateFactory.newLatLngZoom(loc, 16f)
+                                            )
+                                        }
                                     }
                                 },
                                 modifier = Modifier.size(40.dp)
