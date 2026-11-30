@@ -26,9 +26,6 @@ class MapViewModel(
     private val _categoriaSeleccionada = MutableStateFlow("Todas")
     val categoriaSeleccionada: StateFlow<String> = _categoriaSeleccionada.asStateFlow()
 
-    private val _mostrarResueltas = MutableStateFlow(false)
-    val mostrarResueltas: StateFlow<Boolean> = _mostrarResueltas.asStateFlow()
-
     private val _incidenciaSeleccionadaId = MutableStateFlow<String?>(null)
 
     private val _incidenciasConfirmadas = MutableStateFlow<Set<String>>(emptySet())
@@ -88,13 +85,12 @@ class MapViewModel(
 
     val incidenciasFiltradas: StateFlow<List<Incidencia>> = combine(
         incidenciasEnZona,
-        _categoriaSeleccionada,
-        _mostrarResueltas
-    ) { lista, categoria, mostrarResueltas ->
-        lista.filter { inc ->
-            val pasaCategoria = (categoria == "Todas" || inc.categoria.equals(categoria, ignoreCase = true))
-            val pasaResuelta = if (mostrarResueltas) true else (inc.estado == com.ciudadalerta.data.model.EstadoIncidencia.ACTIVA)
-            pasaCategoria && pasaResuelta
+        _categoriaSeleccionada
+    ) { lista, categoria ->
+        if (categoria == "Todas") {
+            lista
+        } else {
+            lista.filter { it.categoria.equals(categoria, ignoreCase = true) }
         }
     }.stateIn(
         scope = viewModelScope,
@@ -110,10 +106,6 @@ class MapViewModel(
     fun seleccionarCategoria(categoria: String) {
         _categoriaSeleccionada.value = categoria
         _incidenciaSeleccionadaId.value = null
-    }
-
-    fun toggleMostrarResueltas() {
-        _mostrarResueltas.value = !_mostrarResueltas.value
     }
 
     fun seleccionarIncidencia(incidencia: Incidencia?) {

@@ -1,7 +1,11 @@
 package com.ciudadalerta.ui.detail
 
+import android.content.ClipData
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.drawable.BitmapDrawable
+import android.net.Uri
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -23,8 +27,20 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.FileProvider
+import androidx.core.graphics.drawable.toBitmap
 import androidx.lifecycle.viewmodel.compose.viewModel
 import coil.compose.AsyncImage
+import coil.imageLoader
+import coil.request.ImageRequest
+import coil.request.SuccessResult
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.io.FileOutputStream
+import java.net.HttpURLConnection
+import java.net.URL
 import com.ciudadalerta.data.config.CiudadAlertaConfig
 import com.ciudadalerta.data.model.Comentario
 import com.ciudadalerta.data.model.Denuncia
@@ -96,8 +112,10 @@ fun IncidentDetailContent(
     onClearError: () -> Unit
 ) {
     val context = LocalContext.current
+    val coroutineScope = rememberCoroutineScope()
     var showDenounceSheet by remember { mutableStateOf(false) }
     var menuExpanded by remember { mutableStateOf(false) }
+    var isSharing by remember { mutableStateOf(false) }
     var newCommentText by remember { mutableStateOf("") }
 
     val snackbarHostState = remember { SnackbarHostState() }
@@ -144,12 +162,29 @@ fun IncidentDetailContent(
                         ) {
                             DropdownMenuItem(
                                 text = { Text("Compartir") },
+                                enabled = !isSharing,
                                 onClick = {
                                     menuExpanded = false
-                                    compartirIncidencia(context, uiState.incidencia)
+                                    if (!isSharing) {
+                                        isSharing = true
+                                        coroutineScope.launch {
+                                            try {
+                                                compartirIncidencia(context, uiState.incidencia)
+                                            } finally {
+                                                isSharing = false
+                                            }
+                                        }
+                                    }
                                 },
                                 leadingIcon = {
-                                    Icon(Icons.Default.Share, contentDescription = "Compartir")
+                                    if (isSharing) {
+                                        CircularProgressIndicator(
+                                            modifier = Modifier.size(20.dp),
+                                            strokeWidth = 2.dp
+                                        )
+                                    } else {
+                                        Icon(Icons.Default.Share, contentDescription = "Compartir")
+                                    }
                                 }
                             )
                             DropdownMenuItem(
@@ -742,7 +777,7 @@ fun IncidentDetailScreenPreview() {
     }
 }
 
-private fun compartirIncidencia(context: Context, incidencia: Incidencia?) {
+private suspend fun compartirIncidencia(context: Context, incidencia: Incidencia?) {
     if (incidencia == null) return
 
     val titulo = incidencia.titulo.ifBlank { "Incidencia urbana reportada" }
@@ -754,12 +789,88 @@ private fun compartirIncidencia(context: Context, incidencia: Incidencia?) {
 
     val textoCompartir = "$titulo\nDirección: $direccion\nEstado: $estado\n$urlMapa"
 
+    val imageFile = if (incidencia.fotoPrincipalUrl.isNotBlank()) {
+        obtenerArchivoImagenParaCompartir(context, incidencia.fotoPrincipalUrl)
+    } else null
+
     val intent = Intent(Intent.ACTION_SEND).apply {
-        type = "text/plain"
-        putExtra(Intent.EXTRA_SUBJECT, titulo)
-        putExtra(Intent.EXTRA_TEXT, textoCompartir)
+        if (imageFile != null && imageFile.exists()) {
+            val uri: Uri = FileProvider.getUriForFile(
+                context,
+                "${context.packageName}.fileprovider",
+                imageFile
+            )
+            type = "image/*"
+            putExtra(Intent.EXTRA_STREAM, uri)
+            putExtra(Intent.EXTRA_TEXT, textoCompartir)
+            putExtra(Intent.EXTRA_SUBJECT, titulo)
+            clipData = ClipData.newRawUri("incidencia_image", uri)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        } else {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_SUBJECT, titulo)
+            putExtra(Intent.EXTRA_TEXT, textoCompartir)
+        }
     }
 
     val chooser = Intent.createChooser(intent, "Compartir incidencia")
     context.startActivity(chooser)
+}
+
+private suspend fun obtenerArchivoImagenParaCompartir(
+    context: Context,
+    imageUrl: String
+): File? = withContext(Dispatchers.IO) {
+    try {
+        val sharedDir = File(context.cacheDir, "shared")
+        if (!sharedDir.exists()) {
+            sharedDir.mkdirs()
+        }
+        val targetFile = File(sharedDir, "incidencia.jpg")
+
+        // 1. Intentar reutilizar el caché de Coil
+        val imageLoader = context.imageLoader
+        val request = ImageRequest.Builder(context)
+            .data(imageUrl)
+            .allowHardware(false)
+            .build()
+
+        val result = imageLoader.execute(request)
+        if (result is SuccessResult) {
+            val drawable = result.drawable
+            val bitmap = (drawable as? BitmapDrawable)?.bitmap ?: drawable.toBitmap()
+            FileOutputStream(targetFile).use { out ->
+                bitmap.compress(Bitmap.CompressFormat.JPEG, 95, out)
+            }
+            if (targetFile.exists() && targetFile.length() > 0) {
+                return@withContext targetFile
+            }
+        }
+
+        // 2. Fallback de descarga directa por HTTP/HTTPS si Coil no tenía la imagen y falla
+        val url = URL(imageUrl)
+        val connection = url.openConnection() as HttpURLConnection
+        connection.connectTimeout = 5000
+        connection.readTimeout = 5000
+        connection.doInput = true
+        connection.connect()
+
+        if (connection.responseCode == HttpURLConnection.HTTP_OK) {
+            connection.inputStream.use { input ->
+                FileOutputStream(targetFile).use { output ->
+                    input.copyTo(output)
+                }
+            }
+            connection.disconnect()
+            if (targetFile.exists() && targetFile.length() > 0) {
+                return@withContext targetFile
+            }
+        } else {
+            connection.disconnect()
+        }
+
+        null
+    } catch (_: Exception) {
+        null
+    }
 }

@@ -147,7 +147,6 @@ fun MapScreen(
     val incidenciasList by viewModel.incidenciasFiltradas.collectAsState()
     val incidenciasEnZonaList by viewModel.incidenciasEnZona.collectAsState()
     val confirmadasIds by viewModel.incidenciasConfirmadas.collectAsState()
-    val mostrarResueltas by viewModel.mostrarResueltas.collectAsState()
 
     MapScreenContent(
         cameraPositionState = cameraPositionState,
@@ -156,8 +155,6 @@ fun MapScreen(
         incidenciasList = incidenciasList,
         totalIncidenciasCount = incidenciasEnZonaList.size,
         confirmadasIds = confirmadasIds,
-        mostrarResueltas = mostrarResueltas,
-        onToggleMostrarResueltas = { viewModel.toggleMostrarResueltas() },
         mensajeUi = viewModel.mensajeUi,
         tienePermiso = tienePermiso,
         userLocation = userLocation,
@@ -303,8 +300,6 @@ fun MapScreenContent(
     incidenciasList: List<Incidencia>,
     totalIncidenciasCount: Int = incidenciasList.size,
     confirmadasIds: Set<String> = emptySet(),
-    mostrarResueltas: Boolean = false,
-    onToggleMostrarResueltas: () -> Unit = {},
     mensajeUi: SharedFlow<String>? = null,
     tienePermiso: Boolean,
     userLocation: LatLng? = null,
@@ -793,19 +788,6 @@ fun MapScreenContent(
                                 containerColor = Color.White,
                                 labelColor = Color(0xFF263238),
                                 selectedContainerColor = PrimaryDark,
-                                selectedLabelColor = Color.White
-                            )
-                        )
-                    }
-                    item {
-                        FilterChip(
-                            selected = mostrarResueltas,
-                            onClick = onToggleMostrarResueltas,
-                            label = { Text(if (mostrarResueltas) "Resueltas" else "Ver resueltas") },
-                            colors = FilterChipDefaults.filterChipColors(
-                                containerColor = Color.White,
-                                labelColor = Color(0xFF263238),
-                                selectedContainerColor = Color(0xFF1565C0),
                                 selectedLabelColor = Color.White
                             )
                         )
