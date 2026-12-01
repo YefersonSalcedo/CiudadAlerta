@@ -247,10 +247,28 @@ function generar() {
 // ---------------- Firebase ----------------
 let db, bucket, FieldPath;
 function iniciarFirebase() {
-  const { initializeApp, cert } = require("firebase-admin/app");
+  const { initializeApp, cert, applicationDefault } = require("firebase-admin/app");
   const { getFirestore, FieldPath: FP } = require("firebase-admin/firestore");
   const { getStorage } = require("firebase-admin/storage");
-  initializeApp({ credential: cert(require("./serviceAccount.json")), storageBucket: process.env.STORAGE_BUCKET });
+
+  const saPath = path.join(__dirname, "serviceAccount.json");
+  let credential;
+  if (fs.existsSync(saPath)) {
+    credential = cert(require(saPath));
+  } else {
+    try {
+      credential = applicationDefault();
+    } catch (_) {
+      console.error("\n❌ ERROR: No se encontró 'seed/serviceAccount.json'.");
+      console.error("\n📌 Para ejecutar la carga de datos desde Node:");
+      console.error("1. Ve a Firebase Console -> Configuración del proyecto -> Cuentas de servicio.");
+      console.error("2. Haz clic en 'Generar nueva clave privada'.");
+      console.error("3. Guarda el archivo descargado en la carpeta 'seed/serviceAccount.json'.\n");
+      process.exit(1);
+    }
+  }
+
+  initializeApp({ credential, storageBucket: process.env.STORAGE_BUCKET });
   db = getFirestore();
   FieldPath = FP;
   bucket = process.env.STORAGE_BUCKET ? getStorage().bucket() : null;

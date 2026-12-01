@@ -307,6 +307,7 @@ fun IncidentDetailContent(
 
             uiState.incidencia != null -> {
                 val inc = uiState.incidencia
+                val estaResuelta = inc.estado == EstadoIncidencia.RESUELTA
                 val reportesAdicionales = remember(uiState.reportes, inc) {
                     if (uiState.reportes.isEmpty()) {
                         emptyList()
@@ -464,94 +465,96 @@ fun IncidentDetailContent(
                     }
 
                     // 5. ACCIONES COMUNITARIAS
-                    item {
-                        Surface(
-                            color = SurfaceContainerLowest,
-                            shape = RoundedCornerShape(16.dp),
-                            shadowElevation = 1.dp,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Column(modifier = Modifier.padding(14.dp)) {
-                                Text(
-                                    "¿PASASTE POR AQUÍ RECIENTEMENTE?",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = OutlineColor
-                                )
-                                Spacer(modifier = Modifier.height(4.dp))
-                                Text(
-                                    "${inc.contadorReportes} reportes acumulados • Resuelto: ${inc.marcasResuelto} de ${CiudadAlertaConfig.MARCAS_PARA_RESOLVER_N}",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = OnSurfaceVariant
-                                )
-                                Spacer(modifier = Modifier.height(10.dp))
-                                val esSigueAhiSeleccionado = uiState.tipoVoto == TipoVoto.SIGUE_AHI
-                                val esResueltoSeleccionado = uiState.tipoVoto == TipoVoto.RESUELTO
+                    if (!estaResuelta) {
+                        item {
+                            Surface(
+                                color = SurfaceContainerLowest,
+                                shape = RoundedCornerShape(16.dp),
+                                shadowElevation = 1.dp,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(modifier = Modifier.padding(14.dp)) {
+                                    Text(
+                                        "¿PASASTE POR AQUÍ RECIENTEMENTE?",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = OutlineColor
+                                    )
+                                    Spacer(modifier = Modifier.height(4.dp))
+                                    Text(
+                                        "${inc.contadorReportes} reportes acumulados • Resuelto: ${inc.marcasResuelto} de ${CiudadAlertaConfig.MARCAS_PARA_RESOLVER_N}",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = OnSurfaceVariant
+                                    )
+                                    Spacer(modifier = Modifier.height(10.dp))
+                                    val esSigueAhiSeleccionado = uiState.tipoVoto == TipoVoto.SIGUE_AHI
+                                    val esResueltoSeleccionado = uiState.tipoVoto == TipoVoto.RESUELTO
 
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Button(
-                                        onClick = onSigueAhi,
-                                        enabled = !uiState.yaVoto,
-                                        colors = ButtonDefaults.buttonColors(
-                                            containerColor = PrimaryDark,
-                                            contentColor = OnPrimary,
-                                            disabledContainerColor = if (esSigueAhiSeleccionado) PrimaryDark else SurfaceContainerHigh,
-                                            disabledContentColor = if (esSigueAhiSeleccionado) OnPrimary else OnSurfaceVariant.copy(alpha = 0.38f)
-                                        ),
-                                        shape = RoundedCornerShape(14.dp),
-                                        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp),
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .heightIn(min = 48.dp)
-                                    ) {
-                                        Icon(
-                                            imageVector = if (esSigueAhiSeleccionado) Icons.Default.Check else Icons.Default.ThumbUp,
-                                            contentDescription = null,
-                                            modifier = Modifier.size(15.dp)
-                                        )
-                                        Spacer(modifier = Modifier.width(4.dp))
-                                        Text(
-                                            text = "Sigue ahí",
-                                            fontSize = 11.5.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            maxLines = 1
-                                        )
-                                    }
-                                    Button(
-                                        onClick = onResuelto,
-                                        enabled = !uiState.yaVoto,
-                                        colors = ButtonDefaults.buttonColors(
-                                            containerColor = TertiaryContainer,
-                                            contentColor = OnTertiaryContainer,
-                                            disabledContainerColor = if (esResueltoSeleccionado) TertiaryContainer else SurfaceContainerHigh,
-                                            disabledContentColor = if (esResueltoSeleccionado) OnTertiaryContainer else OnSurfaceVariant.copy(alpha = 0.38f)
-                                        ),
-                                        shape = RoundedCornerShape(14.dp),
-                                        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp),
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .heightIn(min = 48.dp)
-                                    ) {
-                                        Icon(
-                                            imageVector = if (esResueltoSeleccionado) Icons.Default.Check else Icons.Default.TaskAlt,
-                                            contentDescription = null,
-                                            modifier = Modifier.size(15.dp)
-                                        )
-                                        Spacer(modifier = Modifier.width(4.dp))
-                                        Text(
-                                            text = if (esResueltoSeleccionado) "Solucionado" else "Ya se solucionó",
-                                            fontSize = 11.5.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            maxLines = 1
-                                        )
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Button(
+                                            onClick = onSigueAhi,
+                                            enabled = !uiState.yaVoto,
+                                            colors = ButtonDefaults.buttonColors(
+                                                containerColor = PrimaryDark,
+                                                contentColor = OnPrimary,
+                                                disabledContainerColor = if (esSigueAhiSeleccionado) PrimaryDark else SurfaceContainerHigh,
+                                                disabledContentColor = if (esSigueAhiSeleccionado) OnPrimary else OnSurfaceVariant.copy(alpha = 0.38f)
+                                            ),
+                                            shape = RoundedCornerShape(14.dp),
+                                            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp),
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .heightIn(min = 48.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = if (esSigueAhiSeleccionado) Icons.Default.Check else Icons.Default.ThumbUp,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(15.dp)
+                                            )
+                                            Spacer(modifier = Modifier.width(4.dp))
+                                            Text(
+                                                text = "Sigue ahí",
+                                                fontSize = 11.5.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                maxLines = 1
+                                            )
+                                        }
+                                        Button(
+                                            onClick = onResuelto,
+                                            enabled = !uiState.yaVoto,
+                                            colors = ButtonDefaults.buttonColors(
+                                                containerColor = TertiaryContainer,
+                                                contentColor = OnTertiaryContainer,
+                                                disabledContainerColor = if (esResueltoSeleccionado) TertiaryContainer else SurfaceContainerHigh,
+                                                disabledContentColor = if (esResueltoSeleccionado) OnTertiaryContainer else OnSurfaceVariant.copy(alpha = 0.38f)
+                                            ),
+                                            shape = RoundedCornerShape(14.dp),
+                                            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp),
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .heightIn(min = 48.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = if (esResueltoSeleccionado) Icons.Default.Check else Icons.Default.TaskAlt,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(15.dp)
+                                            )
+                                            Spacer(modifier = Modifier.width(4.dp))
+                                            Text(
+                                                text = if (esResueltoSeleccionado) "Solucionado" else "Ya se solucionó",
+                                                fontSize = 11.5.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                maxLines = 1
+                                            )
+                                        }
                                     }
                                 }
                             }
                         }
                     }
 
-                    // BOTÓN DE SEGUIMIENTO (Oculto si es mi reporte)
-                    if (!uiState.esMiReporte) {
+                    // BOTÓN DE SEGUIMIENTO (Oculto si es mi reporte o si está resuelta)
+                    if (!estaResuelta && !uiState.esMiReporte) {
                         item {
                             OutlinedButton(
                                 onClick = onToggleFollow,
